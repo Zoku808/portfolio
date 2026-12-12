@@ -306,6 +306,7 @@ function setupSpiderCarousel(){
   video.muted=true;video.loop=true;video.playsInline=true;video.preload='none';
   video.poster=items.get(ids[0]).thumb;video.setAttribute('aria-label',names[0]);
   let active=0,visible=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let playing=false;
   const stills=[];
   function mark(){
     $('spider-count').textContent=(active+1)+' / '+ids.length;
@@ -314,10 +315,16 @@ function setupSpiderCarousel(){
     for(const group of [$('spider-picks'),$('spider-dots')])
       [...group.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===active)));
   }
-  function sync(){
-    if(!visible||document.hidden||document.querySelector('dialog[open]')||active!==0||paused){video.pause();return;}
+  function showPlaying(value){
+    playing=value;
+    play.textContent=playing?'Pause motion':'Play motion';
+  }
+  function sync(fromButton=false){
+    if((!visible&&!fromButton)||document.hidden||document.querySelector('dialog[open]')||active!==0||paused){
+      video.pause();showPlaying(false);return;
+    }
     if(!video.hasAttribute('src'))video.src=sourceFor(items.get(ids[0]));
-    if(video.paused)video.play().catch(()=>{play.textContent='Play motion';});
+    if(fromButton||video.paused)video.play().catch(()=>{if(video.paused)showPlaying(false);});
   }
   function go(i){
     const index=Math.max(0,Math.min(i,ids.length-1));
@@ -340,17 +347,19 @@ function setupSpiderCarousel(){
   track.addEventListener('scroll',observePosition,{passive:true});
   $('spider-prev').onclick=()=>go(active-1);$('spider-next').onclick=()=>go(active+1);
   track.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(active+(e.key==='ArrowRight'?1:-1));}};
-  video.onplaying=()=>{play.textContent='Pause motion';};video.onpause=()=>{play.textContent='Play motion';};
-  play.onclick=()=>{paused=!video.paused;sync();};
+  video.onplaying=()=>showPlaying(true);
+  video.onpause=()=>{if(video.paused)showPlaying(false);};
+  // A pending autoplay request already clears video.paused, before playback starts.
+  play.onclick=()=>{paused=playing;sync(true);};
   const watch=new IntersectionObserver(entries=>{
     visible=entries[0].isIntersecting;
     if(visible){for(const [img,item] of stills.splice(0))img.src=sourceFor(item);}
     sync();
   },{threshold:0.15});
   watch.observe(track);
-  const modals=new MutationObserver(sync);
+  const modals=new MutationObserver(()=>sync());
   document.querySelectorAll('dialog').forEach(d=>modals.observe(d,{attributes:true,attributeFilter:['open']}));
-  document.addEventListener('visibilitychange',sync);
+  document.addEventListener('visibilitychange',()=>sync());
   mark();
 }
 setupSpiderCarousel();
